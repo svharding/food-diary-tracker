@@ -188,7 +188,7 @@ tr.sel td { background: var(--surface-2); }
           </select>
         </label>
         <label class="f">Age, years
-          <input type="number" id="setAge" min="19" max="100" step="1" placeholder="19–50" style="width:90px">
+          <input type="number" id="setAge" min="18" max="100" step="1" placeholder="18–50" style="width:90px">
         </label>
         <label class="f">Height, cm
           <input type="number" id="setHeight" min="120" max="230" step="0.5" placeholder="e.g. 170" style="width:100px">
@@ -371,6 +371,7 @@ tr.sel td { background: var(--surface-2); }
       <h2>How to read your results</h2>
       <h3>The reference values</h3>
       <ul>
+        <li>If you are 18, your nutrient targets, macronutrient ranges and energy equation are the ones for ages 14–18. The adult values start at 19.</li>
         <li><strong>EAR</strong> (Estimated Average Requirement): meets the needs of half of healthy people in your group.</li>
         <li><strong>RDA</strong> (Recommended Dietary Allowance): meets the needs of nearly all (97–98%) healthy people in your group.</li>
         <li><strong>AI</strong> (Adequate Intake): used when there is not enough evidence to set an RDA. If you are at or above the AI, your intake is probably adequate. If you are below it, no conclusion can be drawn.</li>
@@ -390,8 +391,8 @@ tr.sel td { background: var(--surface-2); }
         <li><strong>Basal energy</strong> (basal metabolic rate) is estimated with the Henry (Oxford) equations from sex, age group, height and weight.</li>
         <li>Each activity has a <strong>MET</strong> value from the 2024 Adult Compendium of Physical Activities: how many times basal energy that activity uses. Energy for an activity = MET × basal energy per hour × hours.</li>
         <li><strong>Physical activity level (PAL)</strong> = total energy expenditure for the day ÷ basal energy, which works out to the time-weighted average MET for the day. It is only calculated for days with a full 24 hours logged.</li>
-        <li>Your average PAL places you in one of four categories used by the 2023 Dietary Reference Intakes for energy: inactive (1.0 to under 1.53), low active (1.53 to under 1.68), active (1.68 to under 1.85) and very active (1.85 to under 2.5).</li>
-        <li>The <strong>Estimated Energy Requirement (EER)</strong> is then calculated with the 2023 equation for your sex and PAL category. It predicts the intake that keeps body weight stable; it is not a target for weight loss or gain.</li>
+        <li>Your average PAL places you in one of four categories used by the 2023 Dietary Reference Intakes for energy: inactive (1.0 to under 1.53), low active (1.53 to under 1.68), active (1.68 to under 1.85) and very active (1.85 to under 2.5). For 18-year-olds the cut-offs are 1.56, 1.73 and 1.92.</li>
+        <li>The <strong>Estimated Energy Requirement (EER)</strong> is then calculated with the 2023 equation for your age group, sex and PAL category. It predicts the intake that keeps body weight stable; it is not a target for weight loss or gain.</li>
         <li>Comparing your reported intake with your EER is a check on the food record. Intakes well below the EER are common because people tend to under-report what they eat.</li>
       </ul>
       <h3>About the food data</h3>
@@ -453,13 +454,37 @@ const NUTRIENTS = [
 ];
 const NIDX = Object.fromEntries(NUTRIENTS.map((n,i)=>[n.k,i]));
 
-/* ================= DRIs (Health Canada DRI tables; adults, non-pregnant) =================
-   Values identical for 19–30 and 31–50 except magnesium. sex: M/F. */
-const GROUP_LABEL = {F1930:'Female, 19–30 y', F3150:'Female, 31–50 y', M1930:'Male, 19–30 y', M3150:'Male, 31–50 y'};
+/* ================= DRIs (Health Canada DRI tables; non-pregnant) =================
+   Values identical for 19–30 and 31–50 except magnesium. 18-year-olds use the 14–18 y values. sex: M/F. */
+const GROUP_LABEL = {F1418:'Female, 14–18 y', M1418:'Male, 14–18 y', F1930:'Female, 19–30 y', F3150:'Female, 31–50 y', M1930:'Male, 19–30 y', M3150:'Male, 31–50 y'};
 function dri(k, g, weight) {
   const M = g[0] === 'M';
   const young = g.endsWith('1930');
   const S = (m, f) => M ? m : f;
+  if (g.endsWith('1418')) {        // only values that differ from adults
+    const T = {
+      protein: weight > 0
+        ? {ear: +(S(0.73, 0.71)*weight).toFixed(1), ref: +(0.85*weight).toFixed(1), type:'RDA', note:'0.85 g/kg × your weight'}
+        : {ear: S(44.5, 38.3), ref: S(52, 46), type:'RDA', note:'Uses reference body weight; enter your weight for a personal value'},
+      fibre: {ref:S(38,26), type:'AI'},
+      k: {ref:S(3000,2300), type:'AI'},
+      ca: {ear:1100, ref:1300, type:'RDA', ul:3000},
+      fe: {ear:S(7.7,7.9), ref:S(11,15), type:'RDA', ul:45},
+      mg: {ear:S(340,300), ref:S(410,360), type:'RDA', ul:350, ulFood:false, ulNote:'UL applies to supplements only'},
+      zn: {ear:S(8.5,7.3), ref:S(11,9), type:'RDA', ul:34},
+      p: {ear:1055, ref:1250, type:'RDA', ul:4000},
+      vita: {ear:S(630,485), ref:S(900,700), type:'RDA', ul:2800, ulFood:false, ulNote:'UL applies to preformed vitamin A only; the total here includes carotenoids'},
+      vite: {ear:12, ref:15, type:'RDA', ul:800, ulFood:false, ulNote:'UL applies to synthetic vitamin E only'},
+      vitk: {ref:75, type:'AI'},
+      vitc: {ear:S(63,56), ref:S(75,65), type:'RDA', ul:1800},
+      thia: {ear:S(1.0,0.9), ref:S(1.2,1.0), type:'RDA'},
+      ribo: {ear:S(1.1,0.9), ref:S(1.3,1.0), type:'RDA'},
+      nia: {ear:S(12,11), ref:S(16,14), type:'RDA', ul:30, ulFood:false, ulNote:'UL applies to synthetic niacin only'},
+      b6: {ear:S(1.1,1.0), ref:S(1.3,1.2), type:'RDA', ul:80},
+      fol: {ear:330, ref:400, type:'RDA', ul:800, ulFood:false, ulNote:'UL applies to folic acid only'}
+    };
+    if (T[k]) return T[k];
+  }
   switch (k) {
     case 'protein': {
       if (weight > 0) return {ear: +(0.66*weight).toFixed(1), ref: +(0.8*weight).toFixed(1), type:'RDA', note:'0.80 g/kg × your weight'};
@@ -493,7 +518,8 @@ function dri(k, g, weight) {
     default: return {};
   }
 }
-const AMDR = {protein:[10,35], carb:[45,65], fat:[20,35]};
+const AMDR_ADULT = {protein:[10,35], carb:[45,65], fat:[20,35]};
+const AMDR_TEEN = {protein:[10,30], carb:[45,65], fat:[25,35]};   // ages 4–18
 
 /* ================= Data ================= */
 let DATA;
@@ -603,15 +629,16 @@ function renderSetup() {
 }
 $('setLabel').addEventListener('input', e => { state.label = e.target.value; save(); });
 $('setSex').addEventListener('change', e => { state.sex = e.target.value; save(); updateGroupNote(); renderActs(); });
-$('setAge').addEventListener('input', e => { const a = parseInt(e.target.value, 10); state.age = (a >= 19 && a <= 100) ? a : null; state.ageLow = (a >= 10 && a < 19) ? a : null; save(); updateGroupNote(); renderActs(); });
+$('setAge').addEventListener('input', e => { const a = parseInt(e.target.value, 10); state.age = (a >= 18 && a <= 100) ? a : null; state.ageLow = (a >= 10 && a < 18) ? a : null; save(); updateGroupNote(); renderActs(); });
 $('setHeight').addEventListener('input', e => { const h = parseFloat(e.target.value); state.height = (h >= 120 && h <= 230) ? h : null; save(); renderActs(); });
-function curGroup() { return (state.sex === 'M' ? 'M' : 'F') + (state.age && state.age > 30 ? '3150' : '1930'); }
-const AGE_LOW_TEXT = 'This tool covers adults 19 and over. The nutrient targets shown are for ages 19–30 and are not the right ones for you, and energy expenditure and requirement are not calculated.';
+function curGroup() { return (state.sex === 'M' ? 'M' : 'F') + (isTeen() ? '1418' : state.age && state.age > 30 ? '3150' : '1930'); }
+function isTeen() { return !!state.age && state.age < 19; }
+const AGE_LOW_TEXT = 'This tool covers ages 18 and over. The nutrient targets shown are for ages 19–30 and are not the right ones for you, and energy expenditure and requirement are not calculated.';
 function updateGroupNote() {
   $('groupNote').classList.toggle('cov-low', !!state.ageLow);
   if (state.ageLow) { $('groupNote').textContent = AGE_LOW_TEXT; return; }
   const g = curGroup();
-  $('groupNote').textContent = 'Nutrient reference values: ' + GROUP_LABEL[g] + (state.age && state.age > 50 ? ' (closest group available; this version covers ages 19–50).' : '.') ;
+  $('groupNote').textContent = 'Nutrient reference values: ' + GROUP_LABEL[g] + (state.age && state.age > 50 ? ' (closest group available; this version covers ages 18–50).' : '.') ;
 }
 $('setWeight').addEventListener('input', e => { const w = parseFloat(e.target.value); state.weight = (w >= 30 && w <= 250) ? w : null; save(); renderActs(); });
 $('setDays').addEventListener('change', e => {
@@ -842,11 +869,19 @@ const EER_EQ = {
   F: {inactive:[584.90,-7.01,5.72,11.71], low:[575.77,-7.01,6.60,12.14], active:[710.25,-7.01,6.54,12.34], very:[511.83,-7.01,9.07,12.56]}
 };
 const PAL_LABEL = {inactive:'Inactive', low:'Low active', active:'Active', very:'Very active'};
-function palCategory(pal) { return pal < 1.53 ? 'inactive' : pal < 1.68 ? 'low' : pal < 1.85 ? 'active' : 'very'; }
+// Ages 14 to under 19 (Health Canada / 2023 NASEM); the constant includes the +20 kcal term
+const EER_TEEN = {
+  M: {inactive:[-427.51,3.68,13.01,13.15], low:[39.12,3.68,8.62,20.28], active:[-368.19,3.68,12.66,20.46], very:[-651.75,3.68,15.38,23.25]},
+  F: {inactive:[75.59,-22.25,8.43,17.07], low:[-277.54,-22.25,12.77,14.73], active:[-169.55,-22.25,11.74,18.34], very:[-689.59,-22.25,18.22,14.25]}
+};
+function palCategory(pal) {
+  if (isTeen()) return pal < 1.56 ? 'inactive' : pal < 1.73 ? 'low' : pal < 1.92 ? 'active' : 'very';
+  return pal < 1.53 ? 'inactive' : pal < 1.68 ? 'low' : pal < 1.85 ? 'active' : 'very';
+}
 function eer(cat) {
   const {sex, age, height, weight} = state;
   if (!(age && height && weight)) return null;
-  const [a, b, c, d] = EER_EQ[sex === 'M' ? 'M' : 'F'][cat];
+  const [a, b, c, d] = (isTeen() ? EER_TEEN : EER_EQ)[sex === 'M' ? 'M' : 'F'][cat];
   return a + b * age + c * height + d * weight;
 }
 function actKcal(a, B) { const x = ACTS.get(a.code); return B ? x.met * (B / 24) * a.h : null; }
@@ -1066,7 +1101,7 @@ function renderEE(R) {
   const S = $('eeStats'), T = $('eeTable'), N = $('eeNotes');
   S.textContent = ''; T.textContent = ''; N.textContent = '';
   const B = bee();
-  if (!B) { N.append(el('p', {class:'muted', text: state.ageLow ? 'Not calculated: the energy equations used here are for adults 19 and over.' : 'Enter sex, age, height and weight on the diary tab to estimate energy expenditure and requirement.'})); return; }
+  if (!B) { N.append(el('p', {class:'muted', text: state.ageLow ? 'Not calculated: this tool covers ages 18 and over.' : 'Enter sex, age, height and weight on the diary tab to estimate energy expenditure and requirement.'})); return; }
   const days = [];
   for (let d = 0; d < state.ndays; d++) days.push(Object.assign({d}, dayEE(d)));
   const done = days.filter(x => x.complete && x.tee);
@@ -1146,7 +1181,7 @@ function renderMacros(R) {
       lab.push(`${p.name} ${fmt(pct,0)}%`);
     }
     if (p.k === 'alcohol' && kc[i] === 0) return;
-    const a = AMDR[p.k];
+    const a = (isTeen() ? AMDR_TEEN : AMDR_ADULT)[p.k];
     let st = null;
     if (a && sum) st = pct < a[0] ? {cls:'st-warn', ic:'▼', t:'Below AMDR'} : pct > a[1] ? {cls:'st-warn', ic:'▲', t:'Above AMDR'} : {cls:'st-good', ic:'✓', t:'Within AMDR'};
     T.append(el('tr', null,

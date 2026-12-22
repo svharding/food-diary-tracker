@@ -11,7 +11,7 @@ A single-page teaching tool. Students enter a 3–5 day food diary and get daily
 - Averages and day-by-day totals; energy split vs AMDR
 - Nutrients vs EAR, RDA/AI and UL, with status labels
 - Data-coverage flags where the database has no value for a nutrient; low totals with under 90% coverage read "Not enough data"
-- Adults 19 and over only; younger ages get a clear message
+- Ages 18 and over; younger ages get a clear message
 - Top food sources for any nutrient
 - Save/open the diary as a file; export results as CSV; print
 - No server and no accounts: the diary stays in the student's browser
@@ -33,7 +33,7 @@ A single-page teaching tool. Students enter a 3–5 day food diary and get daily
 5. Check the nutrient-matching report the script prints before using the page.
 
 ## Reference values
-DRIs for adults 19–30 and 31–50 (male and female, not pregnant or lactating), from Health Canada's DRI tables. Sodium and potassium use the 2019 values.
+DRIs for ages 14–18 (used for 18-year-olds), 19–30 and 31–50 (male and female, not pregnant or lactating), from Health Canada's DRI tables. Sodium and potassium use the 2019 values.
 
 ## Data licence
 - Canadian Nutrient File: Health Canada, Open Government Licence – Canada.
