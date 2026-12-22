@@ -99,7 +99,6 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .results li:last-child { border-bottom: none; }
 .results li:hover, .results li.active { background: var(--surface-2); }
 .results li .grp { color: var(--text-3); font-size: 0.8rem; }
-.tag { display: inline-block; font-size: 0.7rem; font-weight: 700; padding: 1px 6px; margin-right: 6px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); vertical-align: 1px; }
 .picker { margin-top: 10px; padding: 10px; border: 1px dashed var(--border); border-radius: 8px; }
 .picker .name { font-weight: 600; margin-bottom: 8px; }
 table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
@@ -206,19 +205,18 @@ tr.sel td { background: var(--surface-2); }
       <p class="small muted" style="margin:8px 0 0"><span id="groupNote"></span> Age, height and weight are needed for energy expenditure and protein. Pregnancy and lactation are not included in this version.</p>
     </div>
 
+    <div class="card hidden" id="droppedNote" role="status">
+      <p style="margin:0 0 8px" id="droppedText"></p>
+      <button type="button" class="btn" id="droppedOk">OK, hide this</button>
+    </div>
+
     <div class="card">
       <div class="daytabs" id="dayTabs" role="tablist"></div>
       <div class="search-box">
         <label class="f" for="search">Add a food to <span id="dayLabel">Day 1</span></label>
         <div style="display:flex;gap:8px">
           <input type="search" id="search" placeholder="Search foods, e.g. milk 2%, apple, cheddar" autocomplete="off" style="flex:1;min-width:0">
-          <select id="srcFilter" class="hidden" aria-label="Which foods to search" style="max-width:42%">
-            <option value="all">All foods</option>
-            <option value="gen">Generic foods (CNF)</option>
-            <option value="off">Packaged products (labels)</option>
-          </select>
         </div>
-        <p class="small muted hidden" id="offCredit" style="margin:4px 0 0"></p>
         <ul class="results hidden" id="results" role="listbox"></ul>
       </div>
       <div class="picker hidden" id="picker">
@@ -400,15 +398,14 @@ tr.sel td { background: var(--surface-2); }
       <ul>
         <li>Nutrient values come from Health Canada's Canadian Nutrient File (CNF), per 100 g of edible portion, scaled by the measure you choose.</li>
         <li>CNF foods are mostly generic. Pick the closest match, or enter a mixed dish as its main ingredients.</li>
-        <li>Foods tagged <strong>Label</strong> are packaged products from Open Food Facts, a volunteer database built from product labels. They list only what is on the Nutrition Facts table (energy, fats, carbohydrate, sugars, fibre, protein, sodium, and sometimes potassium, calcium and iron), so most vitamins and minerals will show as missing. Entries can contain errors. Values for drinks are often per 100 mL; this tool treats 1 mL as 1 g.</li>
-        <li><strong>Data coverage</strong> shows how much of your food (by weight) has a value for that nutrient. A blank in the database is not a zero. Low coverage means the total is probably an underestimate.</li>
+        <li>Branded and packaged products are not included. For these, choose the closest generic food.</li>
+        <li><strong>Data coverage</strong> shows how much of your food (by weight) has a value for that nutrient. A blank in the database is not a zero. Low coverage means the total is probably an underestimate. If coverage is under 90% and the total is below the RDA or AI, the status reads <strong>Not enough data</strong> instead of calling the intake low.</li>
         <li>Energy is the CNF energy value (kcal). The energy split uses 4 kcal/g for protein and carbohydrate, 9 for fat and 7 for alcohol, and is scaled to 100%.</li>
         <li>Total sugars include sugars naturally in foods. The CNF does not report added sugars.</li>
       </ul>
       <h3>Sources</h3>
       <ul class="small">
         <li>Health Canada. Canadian Nutrient File. Open Government Licence – Canada.</li>
-        <li>Open Food Facts: © Open Food Facts contributors, Open Database License (ODbL). openfoodfacts.org</li>
         <li>Herrmann SD, Willis EA, Ainsworth BE, et al. 2024 Adult Compendium of Physical Activities: a third update of the energy costs of human activities. J Sport Health Sci. 2024;13(1):6–12. pacompendium.com</li>
         <li>National Academies of Sciences, Engineering, and Medicine. Dietary Reference Intakes for Energy. Washington, DC: The National Academies Press; 2023. doi:10.17226/26818</li>
         <li>Henry CJK. Basal metabolic rate studies in humans: measurement and development of new equations. Public Health Nutr. 2005;8(7A):1133–52.</li>
@@ -511,31 +508,14 @@ const FOODS = new Map();
     const [id, name, group, vals, measures, alt] = f;
     const v = map.map(j => (j < 0 || vals[j] === null || vals[j] === undefined) ? null : +vals[j]);
     const search = (name + ' ' + (alt || '')).toLowerCase();
-    FOODS.set(id, {id, name, group: group || '', v, measures: measures || [], search, src:'gen'});
-  }
-  // Extra sources, e.g. Open Food Facts packaged products (label data)
-  for (const x of (DATA.extra || [])) {
-    const xmap = NUTRIENTS.map(n => x.keys.indexOf(n.k));
-    for (const [code, name, brand, vals, measures] of x.foods) {
-      const id = x.id + ':' + code;
-      const v = xmap.map(j => (j < 0 || vals[j] === null || vals[j] === undefined) ? null : +vals[j]);
-      const label = name + (brand ? ' – ' + brand : '');
-      FOODS.set(id, {id, name: label, group: x.short, v, measures: measures || [], search: label.toLowerCase(), src: x.id});
-    }
+    FOODS.set(id, {id, name, group: group || '', v, measures: measures || [], search});
   }
 })();
 const FOOD_LIST = [...FOODS.values()];
 
-const N_GEN = FOOD_LIST.filter(f => f.src === 'gen').length;
 document.getElementById('srcLine').textContent =
-  (DATA.meta.demo ? 'Generic foods: DEMO placeholders' : 'Generic foods: ' + DATA.meta.source + (DATA.meta.version ? ' (' + DATA.meta.version + ')' : '')) +
-  ' (' + N_GEN.toLocaleString() + ')' +
-  (DATA.extra || []).map(x => ' · ' + x.label + ' (' + x.foods.length.toLocaleString() + ')').join('');
-if (DATA.extra && DATA.extra.length) {
-  document.getElementById('srcFilter').classList.remove('hidden');
-  document.getElementById('offCredit').classList.remove('hidden');
-  document.getElementById('offCredit').textContent = DATA.extra.map(x => x.credit).join(' ');
-}
+  (DATA.meta.demo ? 'Foods: DEMO placeholders' : 'Foods: ' + DATA.meta.source + (DATA.meta.version ? ' (' + DATA.meta.version + ')' : '')) +
+  ' (' + FOOD_LIST.length.toLocaleString() + ')';
 if (DATA.meta.demo) document.getElementById('demoBanner').classList.remove('hidden');
 
 /* ================= State ================= */
@@ -558,6 +538,8 @@ function applyLoaded(s) {
   if (state.sex !== 'M') state.sex = 'F';
   delete state.group;
   while (state.days.length < 5) state.days.push([]);
+  const dropped = state.days.slice(0,5).map(d => (d||[]).filter(e => e && !FOODS.has(e.fid)).length);
+  if (dropped.some(n => n)) state.dropped = dropped;          // shown until dismissed
   state.days = state.days.slice(0,5).map(d => (d||[]).filter(e => e && FOODS.has(e.fid) && e.g > 0));
   if (!Array.isArray(state.acts)) state.acts = [];
   while (state.acts.length < 5) state.acts.push([]);
@@ -596,10 +578,24 @@ function showView(v) {
 }
 
 /* ================= Setup ================= */
+function droppedText() {
+  const d = state.dropped;
+  if (!Array.isArray(d) || !d.some(n => n > 0)) return '';
+  const tot = d.reduce((a, n) => a + (+n || 0), 0);
+  return `${tot} food${tot === 1 ? '' : 's'} in this diary ${tot === 1 ? 'is' : 'are'} no longer in the database and ${tot === 1 ? 'was' : 'were'} removed (` +
+    d.map((n, i) => n > 0 ? `Day ${i + 1}: ${n}` : '').filter(Boolean).join(', ') + '). Packaged products are no longer included. Add the closest generic food instead.';
+}
+function renderDropped() {
+  const t = droppedText();
+  $('droppedNote').classList.toggle('hidden', !t);
+  $('droppedText').textContent = t;
+}
+$('droppedOk').addEventListener('click', () => { delete state.dropped; save(); renderDropped(); });
 function renderSetup() {
+  renderDropped();
   $('setLabel').value = state.label || '';
   $('setSex').value = state.sex;
-  $('setAge').value = state.age || '';
+  $('setAge').value = state.age || state.ageLow || '';
   $('setHeight').value = state.height || '';
   updateGroupNote();
   $('setDays').value = String(state.ndays);
@@ -607,10 +603,13 @@ function renderSetup() {
 }
 $('setLabel').addEventListener('input', e => { state.label = e.target.value; save(); });
 $('setSex').addEventListener('change', e => { state.sex = e.target.value; save(); updateGroupNote(); renderActs(); });
-$('setAge').addEventListener('input', e => { const a = parseInt(e.target.value, 10); state.age = (a >= 19 && a <= 100) ? a : null; save(); updateGroupNote(); renderActs(); });
+$('setAge').addEventListener('input', e => { const a = parseInt(e.target.value, 10); state.age = (a >= 19 && a <= 100) ? a : null; state.ageLow = (a >= 10 && a < 19) ? a : null; save(); updateGroupNote(); renderActs(); });
 $('setHeight').addEventListener('input', e => { const h = parseFloat(e.target.value); state.height = (h >= 120 && h <= 230) ? h : null; save(); renderActs(); });
 function curGroup() { return (state.sex === 'M' ? 'M' : 'F') + (state.age && state.age > 30 ? '3150' : '1930'); }
+const AGE_LOW_TEXT = 'This tool covers adults 19 and over. The nutrient targets shown are for ages 19–30 and are not the right ones for you, and energy expenditure and requirement are not calculated.';
 function updateGroupNote() {
+  $('groupNote').classList.toggle('cov-low', !!state.ageLow);
+  if (state.ageLow) { $('groupNote').textContent = AGE_LOW_TEXT; return; }
   const g = curGroup();
   $('groupNote').textContent = 'Nutrient reference values: ' + GROUP_LABEL[g] + (state.age && state.age > 50 ? ' (closest group available; this version covers ages 19–50).' : '.') ;
 }
@@ -664,12 +663,10 @@ function renderDiary() { renderDayTabs(); renderEntries(); renderActs(); }
 /* ---- search ---- */
 let searchHits = [], activeHit = -1, picked = null;
 function searchFoods(q) {
-  const srcF = $('srcFilter').value;
   const toks = q.toLowerCase().replace(/[,()]/g,' ').split(/\s+/).filter(Boolean);
   if (!toks.length) return [];
   const out = [];
   for (const f of FOOD_LIST) {
-    if (srcF !== 'all' && f.src !== srcF) continue;
     let ok = true;
     for (const t of toks) if (!f.search.includes(t)) { ok = false; break; }
     if (!ok) continue;
@@ -683,7 +680,6 @@ function searchFoods(q) {
     for (const t of toks) if (new RegExp('(^|[^a-z0-9])' + esc(t) + 's?($|[^a-z0-9])').test(nm)) score -= 40;  // whole-word match
     if (/\b(duck|goose|quail|emu|ostrich|goat|sheep|buffalo|buttermilk|dried|dehydrated|powder|canned, unprepared|infant|baby food|toddler|feet|giblets|gizzards?|neck|back|liver|heart|kidneys?|tongue|tripe|brain)\b/.test(nm) && !toks.some(t => nm.includes(t) && /duck|goose|quail|goat|sheep|butter|dried|powder|infant|baby/.test(t))) score += 80;  // less common forms later
     if (/\braw\b/.test(nm)) score -= 5;
-    if (f.src === 'gen') score -= 60;
     out.push([score, f]);
   }
   out.sort((a,b)=>a[0]-b[0]);
@@ -691,7 +687,6 @@ function searchFoods(q) {
 }
 let searchT = null;
 $('search').addEventListener('input', () => { clearTimeout(searchT); searchT = setTimeout(runSearch, 120); });
-$('srcFilter').addEventListener('change', runSearch);
 function runSearch() {
   const q = $('search').value.trim();
   const ul = $('results'); ul.textContent = '';
@@ -702,8 +697,8 @@ function runSearch() {
     ul.append(el('li', {class:'muted'}, 'No match. Try fewer or simpler words (e.g. "yogurt plain").'));
   }
   searchHits.forEach((f, i) => ul.append(el('li', {role:'option', onclick: () => pickFood(f)},
-    f.src !== 'gen' ? el('span', {class:'tag', text:'Label'}) : null, f.name, ' ',
-    el('span', {class:'grp', text: f.src === 'gen' && f.group ? '· ' + f.group : ''}))));
+    f.name, ' ',
+    el('span', {class:'grp', text: f.group ? '· ' + f.group : ''}))));
   ul.classList.remove('hidden');
 }
 $('search').addEventListener('keydown', e => {
@@ -810,7 +805,7 @@ let clearArmed = false;
 $('clearAll').addEventListener('click', e => {
   if (!clearArmed) { clearArmed = true; e.target.textContent = 'Tap again to clear'; setTimeout(()=>{ clearArmed = false; e.target.textContent = 'Clear everything'; }, 3000); return; }
   clearArmed = false; e.target.textContent = 'Clear everything';
-  state.days = [[],[],[],[],[]]; state.acts = [[],[],[],[],[]]; save(); curDay = 0; renderDiary(); toast('Diary cleared');
+  state.days = [[],[],[],[],[]]; state.acts = [[],[],[],[],[]]; delete state.dropped; save(); curDay = 0; renderDropped(); renderDiary(); toast('Diary cleared');
 });
 $('goResults').addEventListener('click', () => showView('results'));
 
@@ -996,11 +991,13 @@ function compute() {
   const cov = NUTRIENTS.map((_, i) => gramsAll ? 1 - perDay.reduce((a,p)=>a+p.miss[i],0)/gramsAll : null);
   return {filled, perDay, n, avg, cov};
 }
-function statusFor(k, v, r) {
+const MIN_COV = 0.9;   // share of food weight with a value needed before calling an intake low
+function statusFor(k, v, r, cov) {
   if (v === null) return null;
   if (r.ul && r.ulFood !== false && v > r.ul) return {cls:'st-crit', ic:'▲', t:'Above UL'};
   if (r.cdrr && v > r.cdrr) return {cls:'st-crit', ic:'▲', t:'Above CDRR'};
   if (!r.ref) return null;
+  if (v < r.ref && cov !== null && cov !== undefined && cov < MIN_COV) return {cls:'st-neutral', ic:'?', t:'Not enough data'};
   if (r.type === 'AI') return v >= r.ref ? {cls:'st-good', ic:'✓', t:'Meets AI'} : {cls:'st-neutral', ic:'–', t:'Below AI'};
   if (v >= r.ref) return {cls:'st-good', ic:'✓', t:'Meets RDA'};
   if (r.ear && v >= r.ear) return {cls:'st-warn', ic:'●', t:'Between EAR and RDA'};
@@ -1021,14 +1018,13 @@ function renderResults() {
   // warnings
   const W = $('resWarnings'); W.textContent = '';
   const warns = [];
+  if (state.ageLow) warns.push(AGE_LOW_TEXT);
+  if (droppedText()) warns.push(droppedText());
   if (DATA.meta.demo) warns.push('Demo data: these numbers come from placeholder values, not the Canadian Nutrient File.');
   if (R.n === 0) warns.push('No foods entered yet. Go to the Food diary tab to add foods.');
   else if (R.n < state.ndays) warns.push(`Only ${R.n} of ${state.ndays} days have foods. Averages use the ${R.n} day(s) with entries.`);
   R.perDay.forEach(p => { const kc = p.tot[NIDX.energy]; if (kc < 1000) warns.push(`Day ${p.d+1} totals ${fmt(kc,0)} kcal. If that seems low, check for missed foods or drinks.`); });
-  let nLabel = 0, nAll = 0;
-  for (let d = 0; d < state.ndays; d++) for (const e of state.days[d]) { nAll++; if (FOODS.get(e.fid).src !== 'gen') nLabel++; }
-  if (nLabel) warns.push(`${nLabel} of your ${nAll} foods are packaged products with label data only, so most vitamins and minerals are missing for them.`);
-  const lowCov = NUTRIENTS.filter((n,i)=>n.k !== 'alcohol' && R.cov[i] !== null && R.cov[i] < 0.9).map(n=>n.name);
+  const lowCov = NUTRIENTS.filter((n,i)=>n.k !== 'alcohol' && R.cov[i] !== null && R.cov[i] < MIN_COV).map(n=>n.name);
   if (lowCov.length) warns.push('Some foods have no value for: ' + lowCov.join(', ') + '. Those totals are likely underestimates (see Data coverage).');
   if (!warns.length) { W.classList.add('hidden'); }
   else { W.classList.remove('hidden'); W.append(el('h2', {text:'Check before you interpret'}), el('ul', {class:'warn-list'}, ...warns.map(w=>el('li', {text:w})))); }
@@ -1049,8 +1045,8 @@ function renderResults() {
     const v = R.n ? R.avg[i] : null;
     const r = dri(n.k, g, state.weight);
     const pct = (v !== null && r.ref) ? v / r.ref * 100 : null;
-    const st = statusFor(n.k, v, r);
     const cov = R.cov[i];
+    const st = statusFor(n.k, v, r, cov);
     const tr = el('tr', {class:'clickable' + (selNut === n.k ? ' sel' : ''), tabindex:'0', onclick: () => showSources(n.k), onkeydown: ev => { if (ev.key === 'Enter') showSources(n.k); }},
       el('td', null, n.name, el('span', {class:'muted small', text:' ' + n.unit})),
       el('td', {class:'num', text: fmt(v, n.dp)}),
@@ -1059,7 +1055,7 @@ function renderResults() {
       el('td', null, r.ref ? pbar(pct, n.name) : el('span', {class:'small muted', text: r.text || ''})),
       el('td', {class:'num hide-sm', title: r.ulNote || (r.cdrr ? 'Chronic Disease Risk Reduction intake' : '')}, r.ul ? fmt(r.ul, 0) + (r.ulFood === false ? '*' : '') : (r.cdrr ? fmt(r.cdrr,0) + ' CDRR' : '–')),
       el('td', null, st ? el('span', {class:'status ' + st.cls}, el('span', {class:'ic', 'aria-hidden':'true', text: st.ic}), st.t) : ''),
-      el('td', {class:'num hide-sm' + (cov !== null && cov < 0.9 ? ' cov-low' : ''), text: cov === null ? '–' : Math.round(cov*100) + '%'})
+      el('td', {class:'num hide-sm' + (cov !== null && cov < MIN_COV ? ' cov-low' : ''), text: cov === null ? '–' : Math.round(cov*100) + '%'})
     );
     tb.append(tr);
   }
@@ -1070,7 +1066,7 @@ function renderEE(R) {
   const S = $('eeStats'), T = $('eeTable'), N = $('eeNotes');
   S.textContent = ''; T.textContent = ''; N.textContent = '';
   const B = bee();
-  if (!B) { N.append(el('p', {class:'muted', text:'Enter sex, age, height and weight on the diary tab to estimate energy expenditure and requirement.'})); return; }
+  if (!B) { N.append(el('p', {class:'muted', text: state.ageLow ? 'Not calculated: the energy equations used here are for adults 19 and over.' : 'Enter sex, age, height and weight on the diary tab to estimate energy expenditure and requirement.'})); return; }
   const days = [];
   for (let d = 0; d < state.ndays; d++) days.push(Object.assign({d}, dayEE(d)));
   const done = days.filter(x => x.complete && x.tee);
@@ -1102,7 +1098,6 @@ function renderEE(R) {
   else if (done.length < days.length) notes.push(`PAL and EER use the ${done.length} day(s) with a full 24 hours logged.`);
   if (avgPal && avgPal >= 2.5) notes.push('Average PAL is 2.5 or higher, above the range the 2023 equations were built on. Check the activity times; the "very active" equation is used.');
   if (avgPal && avgPal < 1.0) notes.push('Average PAL is below 1.0, which is not possible over a whole day. Check the activity times.');
-  if (state.age && state.age < 19) notes.push('The equations used here are for adults 19 and over.');
   if (ei && E) {
     const r = ei / E;
     if (r < 0.8) notes.push(`Reported intake is ${Math.round(r * 100)}% of the EER. If body weight is stable, this usually means some food was not recorded (under-reporting is common), or these days were not typical.`);
@@ -1202,13 +1197,14 @@ function csvCell(x) { const s = String(x ?? ''); return /[",\n]/.test(s) ? '"' +
 $('dlCsv').addEventListener('click', () => {
   const R = compute(), g = curGroup(), rows = [];
   rows.push(['Food Diary Nutrient Tracker']);
+  if (state.ageLow) rows.push(['Note', AGE_LOW_TEXT]);
   rows.push(['Name/ID', state.label]); rows.push(['Reference group', GROUP_LABEL[g]]);
   rows.push(['Days with entries', R.n + ' of ' + state.ndays]); rows.push(['Data', DATA.meta.demo ? 'DEMO placeholder values' : DATA.meta.source + ' ' + (DATA.meta.version||'')]);
   rows.push([]);
   rows.push(['SUMMARY (average per day)']);
   rows.push(['Nutrient','Unit','Average/day', ...R.perDay.map(p=>'Day ' + (p.d+1)),'EAR','RDA or AI','Type','% of RDA/AI','UL','Status','Data coverage %']);
   NUTRIENTS.forEach((n, i) => {
-    const r = dri(n.k, g, state.weight), v = R.n ? R.avg[i] : null, st = statusFor(n.k, v, r);
+    const r = dri(n.k, g, state.weight), v = R.n ? R.avg[i] : null, st = statusFor(n.k, v, r, R.cov[i]);
     rows.push([n.name, n.unit, v === null ? '' : +v.toFixed(n.dp+1), ...R.perDay.map(p=>+p.tot[i].toFixed(n.dp+1)), r.ear ?? '', r.ref ?? '', r.type ?? (r.text||''),
       (v !== null && r.ref) ? Math.round(v/r.ref*100) : '', r.ul ? r.ul + (r.ulFood === false ? ' (not applied to food)' : '') : (r.cdrr ? r.cdrr + ' CDRR' : ''), st ? st.t : '', R.cov[i] === null ? '' : Math.round(R.cov[i]*100)]);
   });
@@ -1216,7 +1212,7 @@ $('dlCsv').addEventListener('click', () => {
   {
     const B = bee();
     rows.push(['ENERGY EXPENDITURE']);
-    rows.push(['Sex', state.sex === 'M' ? 'Male' : 'Female', 'Age', state.age ?? '', 'Height (cm)', state.height ?? '', 'Weight (kg)', state.weight ?? '']);
+    rows.push(['Sex', state.sex === 'M' ? 'Male' : 'Female', 'Age', state.age ?? state.ageLow ?? '', 'Height (cm)', state.height ?? '', 'Weight (kg)', state.weight ?? '']);
     rows.push(['Basal energy (Henry/Oxford equations), kcal/d', B ? Math.round(B) : '']);
     rows.push(['Day', 'Hours logged', 'Expenditure (kcal)', 'PAL', 'PAL category']);
     const done = [];

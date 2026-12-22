@@ -3,7 +3,8 @@
 
 Usage
   python3 build.py --demo                 # placeholder demo data -> index.html
-  python3 build.py --cnf path/to/cnf_dir  # Canadian Nutrient File CSVs -> index.html
+  python3 build.py --cnf path/to/cnf_dir  # Canadian Nutrient File CSVs -> data/cnf_2026.json and index.html
+  python3 build.py --cnf-json             # data/cnf_2026.json (already processed) -> index.html
 
 The CNF reader auto-detects file and column names so it works with the 2015
 layout (Food Name / Nutrient Amount / Nutrient Name / Conversion Factor /
@@ -114,45 +115,6 @@ def measure_sort_key(name):
         return (1, -v if v >= 250 else 1000 - v, n)
     return (2, n)
 
-# ---- Plausibility checks for crowd-sourced label data ----
-# Typical energy (kcal/100 g) ranges for foods students log often. A product
-# outside its range usually has per-serving values typed into per-100 g fields.
-MILK_WORDS = r"(organic|partly|skimmed|skim|homogeni[sz]ed|whole|fine[- ]?filtered|ultra[- ]?filtered|lactose[- ]free|grass[- ]fed|fresh|dairy|cow'?s?|\d+(\.\d+)?\s*%|m\.?f\.?|percent|milk|and|plus|natrel|[\s,.\-()])+"
-JUICE_WORDS = r"(100\s*%|pure|organic|not from concentrate|from concentrate|unsweetened|no pulp|pulp|with|calcium|fresh|squeezed|apple|orange|grape|grapefruit|cranberry|pineapple|mango|tomato|vegetable|lemon|lime|carrot|juice|cocktail|blend|[\s,.\-()&])+"
-NAME_RANGES = [   # whole-name patterns: only plain products are checked
-    (MILK_WORDS, r"\bmilk\b", 25, 80),
-    (JUICE_WORDS, r"\bjuice\b", 5, 75),
-]
-
-def plausibility_reference(off):
-    import math, statistics as st
-    keys = off["meta"]["keys"]; ie = keys.index("energy")
-    by = {}
-    for rec in off["foods"]:
-        if len(rec) > 5 and rec[5] and rec[3][ie]:
-            by.setdefault(rec[5], []).append(math.log(rec[3][ie]))
-    ref = {}
-    for c, xs in by.items():
-        if len(xs) >= 15:
-            med = st.median(xs)
-            mad = st.median([abs(x - med) for x in xs]) or 0.1
-            ref[c] = (med, mad)
-    return ref
-
-def implausible(name, cat, v, ref):
-    import math
-    e, p, f, c = v["energy"], v["protein"], v["fat"], v["carb"]
-    atw = 4 * p + 4 * c + 9 * f + 7 * (v.get("alcohol") or 0)
-    if e > 40 and atw > 0 and abs(e - atw) > max(40, 0.35 * e):
-        return "energy does not match protein, fat and carbohydrate"
-    if e == 0 and atw > 20:
-        return "energy does not match protein, fat and carbohydrate"
-    n = name.lower().strip()
-    for whole, must, lo, hi in NAME_RANGES:
-        if re.fullmatch(whole, n) and re.search(must, n) and not (lo <= e <= hi):
-            return "energy outside the usual range for this kind of food"
-    return None
-
 def build_cnf(d, version):
     d = Path(d)
     def rows(name):
@@ -230,51 +192,18 @@ def main():
     ap.add_argument("--cnf", help="folder with CNF CSV files")
     ap.add_argument("--version", default="CNF 2026")
     ap.add_argument("--out", default=str(HERE / "index.html"))
-    ap.add_argument("--off", help="Open Food Facts extract (data/off_canada.json)")
+    ap.add_argument("--cnf-json", nargs="?", const=str(HERE / "data" / "cnf_2026.json"), help="processed CNF data (default data/cnf_2026.json)")
     a = ap.parse_args()
     if a.demo:
         data = json.loads((HERE / "demo_data.json").read_text())
         data["nutrients"] = [k for k, *_ in NUTRIENTS]
     elif a.cnf:
         data = build_cnf(a.cnf, a.version)
+        (HERE / "data" / "cnf_2026.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    elif a.cnf_json:
+        data = json.loads(Path(a.cnf_json).read_text(encoding="utf-8"))
     else:
-        ap.error("use --demo or --cnf DIR")
-    if a.off:
-        off = json.loads(Path(a.off).read_text(encoding="utf-8"))
-        keys = off["meta"]["keys"]
-        drop = {"vita", "vitd", "vitc"}  # sparse and unreliable unit handling in label data
-        keep = [i for i, k in enumerate(keys) if k not in drop]
-        def sig(v):
-            if v is None: return None
-            if v == 0: return 0
-            r = float(f"{v:.3g}")
-            return int(r) if r == int(r) else r
-        foods, dropped = [], {}
-        cats = None
-        for rec in off["foods"]:
-            code, name, brand, vals, measures = rec[:5]
-            cat = rec[5] if len(rec) > 5 else ""
-            why = implausible(name, cat, dict(zip(keys, vals)), cats)
-            if why:
-                dropped.setdefault(why, []).append(f"{name} – {brand}")
-                continue
-            if not brand.strip():
-                continue  # unbranded entries duplicate generic CNF foods and are less reliable
-            clean = lambda t: " ".join(t.replace("\ufffd", "").split())
-            measures = [[clean(m), g] for m, g in measures]
-            foods.append([code, clean(name), clean(brand), [sig(vals[i]) for i in keep], measures])
-        off["meta"]["keys"] = [keys[i] for i in keep]
-        off["foods"] = foods
-        data["extra"] = [{
-            "id": "off", "short": "Label", "label": "Packaged products, label data (Open Food Facts)",
-            "credit": "Packaged products: (c) Open Food Facts contributors, ODbL. Label data only; entries may contain errors.",
-            "fetched": off["meta"].get("fetched"), "keys": off["meta"]["keys"], "foods": off["foods"],
-        }]
-        print(f"Added {len(off['foods']):,} Open Food Facts products")
-        for why, lst in dropped.items():
-            print(f"  dropped {len(lst):5d} ({why})")
-            import random; random.seed(1)
-            for x in random.sample(lst, min(12, len(lst))): print("      ", x)
+        ap.error("use --demo, --cnf DIR or --cnf-json")
     comp, cur = HERE / "data" / "compendium_2024.json", HERE / "data" / "activities_curated.json"
     if comp.exists() and cur.exists():
         acts = json.loads(comp.read_text(encoding="utf-8"))["activities"]
